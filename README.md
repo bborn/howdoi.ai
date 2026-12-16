@@ -4,9 +4,9 @@
 
 ## Run and deploy
 
-Use Node 24+ and Wrangler 4. Run `npx wrangler@4 login`, then `npx wrangler@4 dev`. Workers AI calls use your Cloudflare account even during development. Run `node --test worker.test.mjs` for offline checks.
+Use Node 24+ and Wrangler 4. Install with Yarn Classic (`yarn --cwd vite install --frozen-lockfile`) and run `yarn --cwd vite build` before local testing or deployment. Run `npx wrangler@4 login`, then `npx wrangler@4 dev`. Workers AI calls use your Cloudflare account even during development. Run `node --test worker.test.mjs` for offline checks.
 
-For your own deployment, pick a unique Worker name and an unused rate limit namespace in a copy of wrangler.jsonc named wrangler.production.json. Deploy with `npx wrangler@4 deploy -c wrangler.production.json`. The default publishes to workers.dev. For an existing proxied domain, set workers_dev to false and add your zone's Worker routes to that local config. Keep using the same config for updates. Only public/ is served. No API key belongs in the project.
+For your own deployment, pick a unique Worker name and an unused rate limit namespace in a copy of wrangler.jsonc named wrangler.production.json. Deploy with `npx wrangler@4 deploy -c wrangler.production.json`. The default publishes to workers.dev. For an existing proxied domain, set workers_dev to false and add your zone's Worker routes to that local config. Keep using the same config for updates. Only vite/dist/ is served. No API key belongs in the project.
 
 ## Privacy and cost
 

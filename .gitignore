@@ -15,3 +15,4 @@ node_modules/
 *.key
 .DS_Store
 wrangler.production.json
+/vite/dist/

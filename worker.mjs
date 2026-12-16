@@ -15,9 +15,9 @@ const error = (message, status = 400) =>
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/write" || url.pathname === "/write/")
-      return env.ASSETS.fetch(new URL("/", url));
-    if (url.pathname !== "/ask")
+    const chat = url.pathname === "/chat";
+    const editor = url.pathname === "/editor";
+    if (!chat && !editor && url.pathname !== "/ask")
       return new Response("Not found", { status: 404 });
     if (request.method !== "POST") return error("POST required", 405);
     if (
@@ -38,19 +38,35 @@ export default {
       data.prompt.length > 2500
     )
       return error("Enter up to 2,500 characters.");
-    const write = data.mode === "write";
+    const write = editor || (!chat && data.mode === "write");
+    if (
+      editor &&
+      (typeof data.instruction !== "string" || data.instruction.length > 500)
+    )
+      return error("Use a shorter instruction.");
+    const prompt = editor
+      ? "Instruction: " +
+        (data.instruction || "Continue the passage") +
+        "\nDocument: " +
+        data.prompt
+      : data.prompt;
     const messages = [
       {
         role: "system",
-        content: write
-          ? "You are a writing editor. Apply the requested edit to the draft. Return only the resulting text, without commentary. Preserve facts and voice."
-          : "You are HowdoI, a practical guide. Answer directly, in the language of the question. Use concise plain text and numbered steps when helpful. No intro or sign-off. You cannot browse or access live information. Be honest about uncertainty.",
+        content: editor
+          ? "Return only the text to insert between >>> and <<< in the document. Replace the marked selection according to the instruction. If empty, supply the requested addition. Do not repeat surrounding text, markers, or commentary."
+          : write
+            ? "You are a writing editor. Apply the requested edit to the draft. Return only the resulting text, without commentary. Preserve facts and voice."
+            : "You are HowdoI, a practical guide. Answer directly, in the language of the question. Use concise plain text and numbered steps when helpful. No intro or sign-off. You cannot browse or access live information. Be honest about uncertainty.",
       },
     ];
     let left = 4500 - data.prompt.length;
     let context = [];
     if (!write && Array.isArray(data.history)) {
-      for (const pair of data.history.slice(-5).reverse()) {
+      for (const turn of data.history.slice(-5).reverse()) {
+        const pair = chat
+          ? { question: turn?.prompt, answer: turn?.response }
+          : turn;
         if (
           typeof pair?.question !== "string" ||
           typeof pair.answer !== "string"
@@ -64,7 +80,7 @@ export default {
         );
       }
     }
-    messages.push(...context, { role: "user", content: data.prompt });
+    messages.push(...context, { role: "user", content: prompt });
     if (
       !(
         await env.LIMIT.limit({
@@ -82,7 +98,25 @@ export default {
       );
       if (!result.response?.trim()) throw Error();
       return Response.json(
-        { answer: result.response.trim() },
+        chat || editor
+          ? {
+              text: result.response.trim(),
+              language: [
+                "en-US",
+                "es-ES",
+                "fr-FR",
+                "de-DE",
+                "it-IT",
+                "ja-JP",
+                "ko-KR",
+                "pt-BR",
+                "ru-RU",
+                "zh-CN",
+              ].includes(data.language)
+                ? data.language
+                : "en-US",
+            }
+          : { answer: result.response.trim() },
         { headers: { "Cache-Control": "no-store" } },
       );
     } catch {
