@@ -1,3 +1,4 @@
+import { verifiedFetch } from "../../../verifiedFetch";
 import { Extension } from '@tiptap/core'
 
 function preparePrompt(editor, completionType = 'prompted') {
@@ -15,7 +16,7 @@ function preparePrompt(editor, completionType = 'prompted') {
 }
 
 async function completeSelection(prompt, userPrompt, operation) {
-  return fetch("/editor", {
+  return verifiedFetch("/editor", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

@@ -20,13 +20,30 @@ test("daily budget resets after UTC rollover", () => {
   for (let i = 0; i < 180; i++) assert.equal(budget.take(String(i)), true);
   assert.equal(budget.take("other"), false);
 });
-function ask(data, env, path = "/chat") {
+function verified(t, action = "chat", overrides = {}) {
+  return t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(
+      url,
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+    );
+    assert.equal(options.body.get("response"), "verification");
+    assert.equal(options.body.get("secret"), "test-value");
+    return Response.json({
+      success: true,
+      hostname: "example.org",
+      action,
+      ...overrides,
+    });
+  });
+}
+function ask(data, env, path = "/chat", token = "verification") {
   const body = JSON.stringify(data);
   return worker.fetch(
     new Request("https://example.org" + path, {
       method: "POST",
       body,
       headers: {
+        "X-Turnstile-Token": token,
         "CF-Connecting-IP": "192.0.2.1",
         "content-type": "application/json",
         "content-length": String(Buffer.byteLength(body)),
@@ -38,8 +55,10 @@ function ask(data, env, path = "/chat") {
 test("rejects oversized prompts before inference", async () => {
   assert.equal((await ask({ prompt: "x".repeat(2501) }, {})).status, 400);
 });
-test("budget exhaustion blocks inference", async () => {
+test("budget exhaustion blocks inference", async (t) => {
+  verified(t, "chat");
   const env = {
+    TURNSTILE_SECRET: "test-value",
     CONTROL_TOKEN: "test-only",
     LIMIT: { limit: () => ({ success: true }) },
     BUDGET: { getByName: () => ({ take: () => false }) },
@@ -48,6 +67,7 @@ test("budget exhaustion blocks inference", async () => {
 });
 function inference(messages) {
   return {
+    TURNSTILE_SECRET: "test-value",
     CONTROL_TOKEN: "test-only",
     LIMIT: { limit: () => ({ success: true }) },
     BUDGET: { getByName: () => ({ take: () => true }) },
@@ -59,7 +79,8 @@ function inference(messages) {
     },
   };
 }
-test("original chat keeps prior turns and returns text and language", async () => {
+test("original chat keeps prior turns and returns text and language", async (t) => {
+  verified(t, "chat");
   const messages = [];
   const res = await ask(
     {
@@ -77,7 +98,8 @@ test("original chat keeps prior turns and returns text and language", async () =
     { role: "user", content: "Quelle couleur ?" },
   ]);
 });
-test("original editor sends the selection and instruction together", async () => {
+test("original editor sends the selection and instruction together", async (t) => {
+  verified(t, "editor");
   const messages = [];
   const res = await ask(
     { prompt: "A >>>blue<<< flower", instruction: "Use purple" },
@@ -110,4 +132,40 @@ test("retired endpoint and unauthenticated control cannot invoke AI", async () =
     (await ask({}, { CONTROL_TOKEN: "test-only" }, "/control/off")).status,
     403,
   );
+});
+for (const mismatch of [
+  { success: false },
+  { action: "editor" },
+  { hostname: "wrong.example.org" },
+]) {
+  test(
+    "rejects invalid Turnstile result " + JSON.stringify(mismatch),
+    async (t) => {
+      const check = verified(t, "chat", mismatch);
+      const env = inference([]);
+      delete env.BUDGET;
+      assert.equal((await ask({ prompt: "hello" }, env)).status, 403);
+      assert.equal(check.mock.callCount(), 1);
+    },
+  );
+}
+test("missing or oversized tokens fail before verification and quota", async (t) => {
+  const check = verified(t);
+  for (const token of ["", "t".repeat(2049)])
+    assert.equal(
+      (await ask({ prompt: "hello" }, inference([]), "/chat", token)).status,
+      403,
+    );
+  assert.equal(check.mock.callCount(), 0);
+});
+test("verification outage fails closed", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw Error("unavailable");
+  });
+  const messages = [];
+  assert.equal(
+    (await ask({ prompt: "hello" }, inference(messages))).status,
+    503,
+  );
+  assert.deepEqual(messages, []);
 });

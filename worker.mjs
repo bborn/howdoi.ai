@@ -24,6 +24,30 @@ export class Budget extends DurableObject {
 }
 const error = (message, status = 400) =>
   Response.json({ error: message }, { status });
+async function verify(request, env, ip, action, hostname) {
+  const token = request.headers.get("X-Turnstile-Token");
+  if (!token || token.length > 2048 || !env.TURNSTILE_SECRET) return false;
+  const response = await fetch(
+    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+    {
+      method: "POST",
+      signal: AbortSignal.timeout(10000),
+      body: new URLSearchParams({
+        secret: env.TURNSTILE_SECRET,
+        response: token,
+        remoteip: ip,
+      }),
+    },
+  );
+  if (!response.ok) return false;
+  const result = await response.json();
+  return (
+    result.success === true &&
+    result.action === action &&
+    result.hostname === hostname
+  );
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -112,6 +136,16 @@ export default {
     if (!(await env.LIMIT.limit({ key: ip })).success)
       return error("Please wait a minute before asking again.", 429);
     try {
+      if (
+        !(await verify(
+          request,
+          env,
+          ip,
+          chat ? "chat" : "editor",
+          url.hostname,
+        ))
+      )
+        return error("Verification failed. Please try again.", 403);
       const key = await crypto.subtle.importKey(
         "raw",
         new TextEncoder().encode(env.CONTROL_TOKEN),

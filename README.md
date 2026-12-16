@@ -20,3 +20,9 @@ The Worker allows eight requests per minute per IP per Cloudflare location and a
 Create a random 256-bit secret for each deployment. Keep it outside Git and set it as the Worker secret `CONTROL_TOKEN` with Wrangler using the same configuration as the deployment. Local development requires a separate value in the ignored .dev.vars file.
 
 For howdoi.ai operators, store the matching secret in `~/.config/howdoi.ai/control` with owner-only permissions. Run `node control.mjs off` to pause new AI calls across both domains, `node control.mjs status` to check, and `node control.mjs on` to resume. The flag persists across deployments. Pausing preserves the counters and does not interrupt in-flight requests. Forks must point control.mjs at their own domain before use.
+
+## Bot protection
+
+Create an invisible Cloudflare Turnstile widget scoped to your domain. Before building, put only its public key in `vite/.env.production.local` as `VITE_TURNSTILE_SITE_KEY`. Set the matching private `TURNSTILE_SECRET` with Wrangler using the production configuration. Use separate test keys for local development. The Worker verifies each single-use response against the requested hostname and action before reserving quota. Both endpoints fail closed if validation is unavailable. The [privacy policy](https://howdoi.ai/privacy) includes Cloudflare’s Turnstile Privacy Addendum.
+
+The production zone also limits bursts across /chat and /editor to eight requests per IP per ten seconds. Cloudflare blocks excess traffic for ten seconds. Configure this separately in your zone's security rules. Account budget alerts cover all products and do not stop spending.

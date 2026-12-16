@@ -1,4 +1,5 @@
 <script>
+import { verifiedFetch } from "./verifiedFetch";
 import * as htmlToImage from "html-to-image";
 import { toPng, toJpeg, toBlob, toPixelData, toSvg } from "html-to-image";
 const synth = window.speechSynthesis;
@@ -284,7 +285,7 @@ export default {
       if (this.loading || !this.prompt.trim()) return;
       const question = this.prompt;
       this.loading = true;
-      fetch("/chat", {
+      verifiedFetch("/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
