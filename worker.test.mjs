@@ -1,0 +1,46 @@
+import { registerHooks } from "node:module";
+import test from "node:test";
+import assert from "node:assert/strict";
+registerHooks({
+  resolve(name, ctx, next) {
+    if (name === "cloudflare:workers")
+      return {
+        url: "data:text/javascript,export class DurableObject {}",
+        shortCircuit: true,
+      };
+    return next(name, ctx);
+  },
+});
+const { Budget, default: worker } = await import("./worker.mjs");
+test("daily budget resets after UTC rollover", () => {
+  const budget = new Budget();
+  const kv = new Map([["usage", { day: "2000-01-01", count: 180 }]]);
+  kv.put = kv.set;
+  budget.ctx = { storage: { kv } };
+  for (let i = 0; i < 180; i++) assert.equal(budget.take(), true);
+  assert.equal(budget.take(), false);
+});
+function ask(data, env) {
+  const body = JSON.stringify(data);
+  return worker.fetch(
+    new Request("https://example.org/ask", {
+      method: "POST",
+      body,
+      headers: {
+        "content-type": "application/json",
+        "content-length": String(Buffer.byteLength(body)),
+      },
+    }),
+    env,
+  );
+}
+test("rejects oversized prompts before inference", async () => {
+  assert.equal((await ask({ prompt: "x".repeat(2501) }, {})).status, 400);
+});
+test("budget exhaustion blocks inference", async () => {
+  const env = {
+    LIMIT: { limit: () => ({ success: true }) },
+    BUDGET: { getByName: () => ({ take: () => false }) },
+  };
+  assert.equal((await ask({ prompt: "hello" }, env)).status, 429);
+});

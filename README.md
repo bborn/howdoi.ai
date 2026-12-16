@@ -1,67 +1,15 @@
-# HowdoI.ai is a helpful chatbot that can answer questions
+# HowdoI.ai
 
-This is an experiment in building a large-language-model-backed chatbot. It can hold a conversation, remember previous comments/questions, and answer all types of queries (history, web search, movie data, weather, news, and more).
+[Ask a question](https://howdoi.ai/) or [edit a draft](https://howdoi.ai/write). The app runs on Cloudflare Workers with static assets and Llama 3.1 8B via the Workers AI binding. It has no live search or external tool integrations.
 
-This app relies on the amazing [LangChain Python library](https://langchain.readthedocs.io/en/latest/index.html), which powers all the interesting AI stuff.
+## Run and deploy
 
-## Running locally
+Use Node 24+ and Wrangler 4. Run `npx wrangler@4 login`, then `npx wrangler@4 dev`. Workers AI calls use your Cloudflare account even during development. Run `node --test worker.test.mjs` for offline checks.
 
-First, add your API keys in the `.env` file.
+For your own deployment, pick a unique Worker name and an unused rate limit namespace in a copy of wrangler.jsonc named wrangler.production.json. Deploy with `npx wrangler@4 deploy -c wrangler.production.json`. The default publishes to workers.dev. For an existing proxied domain, set workers_dev to false and add your zone's Worker routes to that local config. Keep using the same config for updates. Only public/ is served. No API key belongs in the project.
 
-Install the NPM requirements:
+## Privacy and cost
 
-```
-cd vite
-npm install (or yarn install)
-```
+The browser keeps recent chat turns in memory and sends a bounded context with each follow-up. Write sends the draft and instruction. Cloudflare processes those requests. The app stores only a UTC day and request count in a SQLite-backed Durable Object. The rate limiter uses client IP. Avoid entering sensitive information.
 
-Then, install the Python requirements and start the app. You'll want a Procfile manager like [Foreman](https://github.com/ddollar/foreman) or [Hivemind](https://github.com/DarthSim/hivemind) installed.
-
-```
-pip install -r requirements.txt
-foreman start -f Procfile.local
-```
-
-(Note: foreman isn't required. You can run the commands in the Procfile.local in separate terminal windows if you prefer)
-
-Once it's running, open up [http://127.0.0.1:9000/](http://127.0.0.1:9000/) and you'll be able to start interacting with the bot. There's also a writing assistant endpoint at [http://127.0.0.1:9000/write](http://127.0.0.1:9000/write).
-
-## Example prompts
-
-### Conversation with memory
-
-Q: `hi, my name is bob`
-
-A: `Hi Bob! Nice to meet you! How can I help you today?`
-
-Q: `what's the last letter of my name?`
-
-A: `b`
-
-Q: `show me a cat gif`
-
-A: `Here is a cat gif: <iframe src="https://giphy.com/embed/ICOgUNjpvO0PC" width="480" height="480" frameBorder="0" class="giphy-embed" allowFullScreen></iframe><br /><a href="https://giphy.com/embed/ICOgUNjpvO0PC">powered by GIPHY</a>`
-
-Q: `actually, can you make it a dolphin?`
-
-A: `Here is a dolphin gif: <iframe src="https://giphy.com/embed/11ctq1pDmD3cB2" width="480" height="480" frameBorder="0" class="giphy-embed" allowFullScreen></iframe><br /><a href="https://giphy.com/embed/11ctq1pDmD3cB2">powered by GIPHY</a>`
-
-### Movies
-
-Q: `what year was Dr. Strangelove released?`
-
-A: `Dr. Strangelove was released in 1964.`
-
-### Math
-
-Q: `what's the sum of the first six prime numbers?`
-
-A: `The sum of the first six prime numbers is 41.`
-
-## Deploying
-
-This repository is set up to deploy on [Fly.io](https://fly.io/). You should be able to follow [their docs and get it running there very quickly](https://fly.io/docs/languages-and-frameworks/python/).
-
-## Experiments Folder
-
-This folder has a few attempts at generating/testing LLM examples programmatically. You can probably ignore this unless you're just curious.
+The Worker allows eight requests per minute per IP per Cloudflare location and reserves at most 180 inference attempts globally per UTC day, including failed calls. Each generation is capped at 600 output tokens. These limits reduce exposure but cannot guarantee a zero bill on a paid account. Check [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) and account-wide usage.

@@ -6,3 +6,12 @@ __pycache__
 .env
 .ruby-version
 /vite/dist/assets
+.wrangler/
+node_modules/
+.dev.vars*
+.env.*
+!.env.example
+*.pem
+*.key
+.DS_Store
+wrangler.production.json
