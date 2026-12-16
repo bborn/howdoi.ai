@@ -17,16 +17,17 @@ test("daily budget resets after UTC rollover", () => {
   const kv = new Map([["usage", { day: "2000-01-01", count: 180 }]]);
   kv.put = kv.set;
   budget.ctx = { storage: { kv } };
-  for (let i = 0; i < 180; i++) assert.equal(budget.take(), true);
-  assert.equal(budget.take(), false);
+  for (let i = 0; i < 180; i++) assert.equal(budget.take(String(i)), true);
+  assert.equal(budget.take("other"), false);
 });
-function ask(data, env, path = "/ask") {
+function ask(data, env, path = "/chat") {
   const body = JSON.stringify(data);
   return worker.fetch(
     new Request("https://example.org" + path, {
       method: "POST",
       body,
       headers: {
+        "CF-Connecting-IP": "192.0.2.1",
         "content-type": "application/json",
         "content-length": String(Buffer.byteLength(body)),
       },
@@ -39,6 +40,7 @@ test("rejects oversized prompts before inference", async () => {
 });
 test("budget exhaustion blocks inference", async () => {
   const env = {
+    CONTROL_TOKEN: "test-only",
     LIMIT: { limit: () => ({ success: true }) },
     BUDGET: { getByName: () => ({ take: () => false }) },
   };
@@ -46,6 +48,7 @@ test("budget exhaustion blocks inference", async () => {
 });
 function inference(messages) {
   return {
+    CONTROL_TOKEN: "test-only",
     LIMIT: { limit: () => ({ success: true }) },
     BUDGET: { getByName: () => ({ take: () => true }) },
     AI: {
@@ -85,5 +88,26 @@ test("original editor sends the selection and instruction together", async () =>
   assert.equal(
     messages.at(-1).content,
     "Instruction: Use purple\nDocument: A >>>blue<<< flower",
+  );
+});
+test("daily visitor limit, pause and resume preserve the shared count", () => {
+  const budget = new Budget();
+  const kv = new Map();
+  kv.put = kv.set;
+  budget.ctx = { storage: { kv } };
+  for (let i = 0; i < 25; i++) assert.equal(budget.take("one"), true);
+  assert.equal(budget.take("one"), false);
+  budget.control("off");
+  assert.equal(budget.take("two"), "paused");
+  budget.control("on");
+  assert.equal(budget.take("one"), false);
+  assert.equal(budget.take("two"), true);
+  assert.equal(kv.get("usage").count, 26);
+});
+test("retired endpoint and unauthenticated control cannot invoke AI", async () => {
+  assert.equal((await ask({}, {}, "/ask")).status, 404);
+  assert.equal(
+    (await ask({}, { CONTROL_TOKEN: "test-only" }, "/control/off")).status,
+    403,
   );
 });

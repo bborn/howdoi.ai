@@ -10,6 +10,13 @@ For your own deployment, pick a unique Worker name and an unused rate limit name
 
 ## Privacy and cost
 
-The browser keeps recent chat turns in memory and sends a bounded context with each follow-up. Write sends the draft and instruction. Cloudflare processes those requests. The app stores only a UTC day and request count in a SQLite-backed Durable Object. The rate limiter uses client IP. Avoid entering sensitive information.
+The browser keeps recent chat turns in memory and sends a bounded context with each follow-up. Write sends the draft and instruction. Cloudflare processes those requests. The Durable Object stores a pause flag, the UTC day, a total counter and counts keyed by daily HMACs of visitor IP addresses. It replaces the daily counters on the first accepted request of the next UTC day. The rate limiter uses client IP. Avoid entering sensitive information.
 
-The Worker allows eight requests per minute per IP per Cloudflare location and reserves at most 180 inference attempts globally per UTC day, including failed calls. Each generation is capped at 600 output tokens. These limits reduce exposure but cannot guarantee a zero bill on a paid account. Check [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) and account-wide usage.
+The Worker allows eight requests per minute per IP per Cloudflare location and allows 25 attempts per IP per UTC day across chat and editing. It reserves at most 180 inference attempts globally per UTC day, including failed calls. Each generation is capped at 600 output tokens. These limits reduce exposure but cannot guarantee a zero bill on a paid account. Check [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) and account-wide usage.
+
+
+## Emergency switch
+
+Create a random 256-bit secret for each deployment. Keep it outside Git and set it as the Worker secret `CONTROL_TOKEN` with Wrangler using the same configuration as the deployment. Local development requires a separate value in the ignored .dev.vars file.
+
+For howdoi.ai operators, store the matching secret in `~/.config/howdoi.ai/control` with owner-only permissions. Run `node control.mjs off` to pause new AI calls across both domains, `node control.mjs status` to check, and `node control.mjs on` to resume. The flag persists across deployments. Pausing preserves the counters and does not interrupt in-flight requests. Forks must point control.mjs at their own domain before use.
